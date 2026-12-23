@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PickRating VN — Mobile PWA</title>
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="PickRating" />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+
+  <!-- Tailwind CSS & Supabase JS SDK v2 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      --ios-bg: #F2F2F7;
+      --ios-card: #FFFFFF;
+      --ios-card-2: #F9F9FB;
+      --ios-text: #000000;
+      --ios-text-2: #6C6C70;
+      --ios-sep: rgba(60, 60, 67, 0.14);
+      --ios-glass: rgba(249, 249, 251, 0.85);
+      --ios-pill: rgba(118, 118, 128, 0.12);
+      --ios-blue: #007AFF;
+      --ios-green: #34C759;
+      --ios-orange: #FF9500;
+      --ios-red: #FF3B30;
+    }
+    html.ios-dark {
+      --ios-bg: #000000;
+      --ios-card: #1C1C1E;
+      --ios-card-2: #2C2C2E;
+      --ios-text: #FFFFFF;
+      --ios-text-2: #98989F;
+      --ios-sep: rgba(255, 255, 255, 0.14);
+      --ios-glass: rgba(28, 28, 30, 0.88);
+      --ios-pill: rgba(118, 118, 128, 0.28);
+      --ios-blue: #0A84FF;
+      --ios-green: #30D158;
+      --ios-orange: #FF9F0A;
+      --ios-red: #FF453A;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--ios-bg);
+      color: var(--ios-text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
+      overscroll-behavior: none;
+    }
+    .ios-scroll::-webkit-scrollbar { display: none; }
+    .ios-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+    .ios-press:active { transform: scale(0.97); opacity: 0.82; transition: transform 0.1s ease; }
+
+    .safe-top { padding-top: max(14px, env(safe-area-inset-top)); }
+    @media (display-mode: standalone) {
+      .safe-top { padding-top: max(54px, calc(env(safe-area-inset-top, 0px) + 12px)); }
+    }
+    .safe-bottom-bar { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+    .safe-bottom-sheet { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
+
+    @keyframes sheetUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .sheet-animate { animation: sheetUp 0.25s cubic-bezier(0.32, 0.72, 0, 1); }
+
+    @keyframes toastDrop {
+      0% { transform: translate(-50%, -24px); opacity: 0; }
+      15% { transform: translate(-50%, 0); opacity: 1; }
+      85% { transform: translate(-50%, 0); opacity: 1; }
+      100% { transform: translate(-50%, -24px); opacity: 0; }
+    }
+    .toast-animate { animation: toastDrop 2.4s ease forwards; }
+  </style>
+</head>
+<body class="h-[100dvh] overflow-hidden flex flex-col">
+
+  <!-- Top Fixed Status / Sync Header (shown when logged in) -->
+  <header id="iosTopBar" class="hidden shrink-0 z-30 safe-top px-4 pb-2.5 border-b flex items-center justify-between" style="background: var(--ios-card); border-color: var(--ios-sep); transform: translateZ(0); -webkit-transform: translateZ(0);">
+    <div class="flex items-center gap-2">
+      <img src="/logo.png" alt="PickRating" class="w-7 h-7 rounded-lg object-cover shadow-sm" />
+      <span class="text-sm font-bold tracking-tight">PickRating VN</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="manualSyncCloud()" id="cloudPillBtn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ios-press" style="background: var(--ios-pill);">
+        <span id="cloudDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="cloudLabel">Đang kết nối...</span>
+      </button>
+      <button onclick="toggleIosTheme()" id="themeBtn" class="w-8 h-8 rounded-full flex items-center justify-center text-sm ios-press" style="background: var(--ios-pill);" aria-label="Đổi giao diện">
+        🌙
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating iOS Toast -->
+  <div id="iosToast" class="hidden fixed top-14 left-1/2 z-50 px-4 py-2 rounded-full shadow-xl text-xs font-semibold text-white whitespace-nowrap" style="background: rgba(28,28,30,0.92); backdrop-filter: blur(12px);">
+    Đã lưu
+  </div>
+
+  <!-- Scrollable List / Content Area -->
+  <main id="appContainer" class="flex-1 min-h-0 w-full max-w-lg mx-auto overflow-y-auto ios-scroll pb-6" style="-webkit-overflow-scrolling: touch;">
+    <!-- Rendered dynamically -->
+  </main>
+
+  <!-- Fixed iOS Bottom Tab Bar -->
+  <nav id="iosTabBar" class="hidden shrink-0 z-30 border-t safe-bottom-bar pt-1.5 px-2" style="background: var(--ios-card); border-color: var(--ios-sep);">
+    <div class="max-w-lg mx-auto flex items-center justify-around">
+      <button onclick="switchTab('tournaments')" class="tab-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl ios-press" data-tab="tournaments">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-4v4m-5-9a5 5 0 0010 0V5H7v7zm-2-5H3v2a3 3 0 003 3m13-5h2v2a3 3 0 01-3 3"/></svg>
+        <span class="text-[11px] font-medium">Giải Đấu</span>
+      </button>
+      <button onclick="switchTab('checkin')" class="tab-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl ios-press" data-tab="checkin">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span class="text-[11px] font-medium">Check-in</span>
+      </button>
+      <button onclick="switchTab('players')" class="tab-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl ios-press" data-tab="players">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span class="text-[11px] font-medium">VĐV</span>
+      </button>
+      <button onclick="switchTab('more')" class="tab-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl ios-press" data-tab="more">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span class="text-[11px] font-medium">Sân & Tôi</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- iOS Bottom Sheet Overlay -->
+  <div id="sheetBackdrop" onclick="closeSheet()" class="hidden fixed inset-0 z-40 bg-black/45"></div>
+  <div id="iosSheet" class="hidden fixed bottom-0 inset-x-0 z-50 max-w-lg mx-auto rounded-t-[28px] p-5 safe-bottom-sheet shadow-2xl sheet-animate max-h-[86vh] overflow-y-auto ios-scroll" style="background: var(--ios-card); color: var(--ios-text);">
+    <!-- Sheet content -->
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SUPABASE & STORAGE CONFIG (DÙNG CHUNG 100% VỚI index.html)
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = 'https://xyqhigpjaxmkyiiupokr.supabase.co';
+    const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh5cWhpZ3BqYXhta3lpaXVwb2tyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0MjA4MDUsImV4cCI6MjExMTk5NjgwNX0.NEZvMMZ8ac-kScEWvqiSunMq94NUnbT-ncwhrKHFqa4';
+
+    const STORAGE_KEYS = {
+      SESSION: 'pickrating_session_v1',
+      USERS: 'pickrating_users_v1',
+      PLAYERS: 'pickrating_players_v1',
+      TOURNAMENTS: 'pickrating_tournaments_v1',
+      COURTS: 'pickrating_courts_v1',
+      PERMISSIONS: 'pickrating_permissions_v1',
+      PARAMS: 'pickrating_params_v1',
+      AUDIT: 'pickrating_audit_v1',
+      SB_CONFIG: 'pickrating_supabase_cfg_v1',
+      MOBILE_THEME: 'pickrating_mobile_theme_v1'
+    };
+
+    const CU_CHI_CENTER = { lat: 10.9718, lng: 106.4945 };
+
+    let supabaseClient = null;
+    let systemUsers = [];
+    let players = [];
+    let tournaments = [];
+    let courts = [];
+    let rolePermissions = {};
+    let systemParams = { communityName: 'Cộng đồng Pickleball Củ Chi', vnMultiplier: 200 };
+    let auditLogs = [];
+    let currentUser = null;
+
+    // UI State
+    const ui = {
+      activeTab: 'tournaments',
+      selectedTourId: '',
+      selectedCatId: '',
+      tourSubTab: 'matches', // 'matches' | 'standings' | 'ko'
+      matchFilter: 'all', // 'all' | 'pending' | 'done'
+      checkinFilter: 'all', // 'all' | 'pending' | 'paid'
+      checkinSearch: '',
+      playerSearch: '',
+      ratingScale: 'DUPR',
+      pairP1: '',
+      pairP2: '',
+      pairCap: 6.5,
+      userCoords: null,
+      loginEmail: '',
+      loginPass: ''
+    };
+
+    // =========================================================================
+    // 2. HELPERS (XSS, VIETNAMESE SEARCH, HAVERSINE, TOAST)
+    // =========================================================================
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function removeVietnameseTones(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim();
+    }
+
+    function normalizeDriveImageUrl(url) {
+      if (!url) return '';
+      const m = String(url).match(/drive\.google\.com\/(?:uc\?.*id=|file\/d\/)([a-zA-Z0-9_-]+)/);
+      if (m && m[1]) return `https://lh3.googleusercontent.com/d/${m[1]}`;
+      return String(url);
+    }
+
+    function getLinkedUserForPlayer(player) {
+      if (!player) return null;
+      if (player.userId) {
+        const byId = systemUsers.find(u => u.id === player.userId);
+        if (byId) return byId;
+      }
+      if (player.email && player.email.trim()) {
+        const em = player.email.trim().toLowerCase();
+        return systemUsers.find(u => (u.email || '').toLowerCase() === em) || null;
+      }
+      return null;
+    }
+
+    function getPlayerAvatarUrl(player) {
+      const linked = getLinkedUserForPlayer(player);
+      return normalizeDriveImageUrl(player?.avatar || (linked && linked.avatar) || '');
+    }
+
+    function renderPlayerAvatar(player, sizeClass = 'w-10 h-10', textClass = 'text-sm') {
+      const url = getPlayerAvatarUrl(player);
+      const initial = ((player?.name || 'P').trim().split(' ').slice(-1)[0][0] || 'P').toUpperCase();
+      if (url) {
+        return `<img src="${escapeHTML(url)}" alt="${escapeHTML(player?.name || '')}" class="${sizeClass} rounded-full object-cover shrink-0 border border-black/10" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=\\'${sizeClass} rounded-full flex items-center justify-center font-bold ${textClass} shrink-0\\' style=\\'background: rgba(0,122,255,0.14); color: var(--ios-blue);\\'>${escapeHTML(initial)}</div>'" />`;
+      }
+      return `<div class="${sizeClass} rounded-full flex items-center justify-center font-bold ${textClass} shrink-0" style="background: rgba(0,122,255,0.14); color: var(--ios-blue);">${escapeHTML(initial)}</div>`;
+    }
+
+    function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('iosToast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden', 'toast-animate');
+      void el.offsetWidth;
+      el.classList.add('toast-animate');
+      setTimeout(() => el.classList.add('hidden'), 2450);
+    }
+
+    function updateCloudStatus(mode, label) {
+      const dot = document.getElementById('cloudDot');
+      const txt = document.getElementById('cloudLabel');
+      if (txt) txt.textContent = label;
+      if (dot) {
+        dot.className = mode === 'connected'
+          ? 'w-2 h-2 rounded-full bg-emerald-500'
+          : mode === 'syncing'
+            ? 'w-2 h-2 rounded-full bg-blue-500 animate-ping'
+            : mode === 'error'
+              ? 'w-2 h-2 rounded-full bg-rose-500'
+              : 'w-2 h-2 rounded-full bg-amber-400';
+      }
+    }
+
+    // =========================================================================
+    // 3. LOCAL STORAGE & SUPABASE SYNC (NON-DESTRUCTIVE PARTIAL UPSERTS)
+    // =========================================================================
+    function getSupabaseConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SB_CONFIG);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.url && parsed.anonKey) return parsed;
+        }
+      } catch (e) {}
+      return { url: DEFAULT_SUPABASE_URL, anonKey: DEFAULT_SUPABASE_ANON_KEY };
+    }
+
+    function loadLocalStorage() {
+      try {
+        const s = localStorage.getItem(STORAGE_KEYS.SESSION);
+        if (s) currentUser = JSON.parse(s);
+        const u = localStorage.getItem(STORAGE_KEYS.USERS);
+        if (u) systemUsers = JSON.parse(u);
+        const p = localStorage.getItem(STORAGE_KEYS.PLAYERS);
+        if (p) players = JSON.parse(p);
+        const t = localStorage.getItem(STORAGE_KEYS.TOURNAMENTS);
+        if (t) tournaments = JSON.parse(t);
+        const c = localStorage.getItem(STORAGE_KEYS.COURTS);
+        if (c) courts = JSON.parse(c);
+        const perm = localStorage.getItem(STORAGE_KEYS.PERMISSIONS);
+        if (perm) rolePermissions = JSON.parse(perm);
+        const par = localStorage.getItem(STORAGE_KEYS.PARAMS);
+        if (par) systemParams = { ...systemParams, ...JSON.parse(par) };
+        const aud = localStorage.getItem(STORAGE_KEYS.AUDIT);
+        if (aud) auditLogs = JSON.parse(aud);
+      } catch (e) {
+        console.warn('LocalStorage read error:', e);
+      }
+    }
+
+    function saveLocalStorage() {
+      try {
+        if (currentUser) localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(currentUser));
+        else localStorage.removeItem(STORAGE_KEYS.SESSION);
+        localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(systemUsers));
+        localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(players));
+        localStorage.setItem(STORAGE_KEYS.TOURNAMENTS, JSON.stringify(tournaments));
+        localStorage.setItem(STORAGE_KEYS.COURTS, JSON.stringify(courts));
+        localStorage.setItem(STORAGE_KEYS.PERMISSIONS, JSON.stringify(rolePermissions));
+        localStorage.setItem(STORAGE_KEYS.PARAMS, JSON.stringify(systemParams));
+        localStorage.setItem(STORAGE_KEYS.AUDIT, JSON.stringify(auditLogs.slice(0, 200)));
+      } catch (e) {}
+    }
+
+    function initSupabase() {
+      const cfg = getSupabaseConfig();
+      if (!cfg.url || !cfg.anonKey || !window.supabase) {
+        updateCloudStatus('local', 'Cục bộ');
+        return false;
+      }
+      try {
+        supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+        updateCloudStatus('connected', 'Cloud');
+        return true;
+      } catch (e) {
+        updateCloudStatus('error', 'Lỗi');
+        return false;
+      }
+    }
+
+    async function pullAllFromSupabase(showNotify = false) {
+      if (!supabaseClient) return false;
+      updateCloudStatus('syncing', 'Đang tải...');
+      try {
+        const [uRes, pRes, tRes, cRes, cfgRes, aRes] = await Promise.all([
+          supabaseClient.from('system_users').select('id, data'),
+          supabaseClient.from('players').select('id, data'),
+          supabaseClient.from('tournaments').select('id, data'),
+          supabaseClient.from('courts').select('id, data'),
+          supabaseClient.from('app_settings').select('key, value'),
+          supabaseClient.from('audit_logs').select('id, data').order('created_at', { ascending: false }).limit(200)
+        ]);
+        if (uRes.error) throw uRes.error;
+        if (Array.isArray(uRes.data) && uRes.data.length > 0) systemUsers = uRes.data.map(r => r.data);
+        if (Array.isArray(pRes.data) && pRes.data.length > 0) players = pRes.data.map(r => r.data);
+        if (Array.isArray(tRes.data) && tRes.data.length > 0) tournaments = tRes.data.map(r => r.data);
+        if (Array.isArray(cRes.data) && cRes.data.length > 0) courts = cRes.data.map(r => r.data);
+        if (Array.isArray(cfgRes.data)) {
+          cfgRes.data.forEach(item => {
+            if (item.key === 'role_permissions' && item.value) rolePermissions = item.value;
+            if (item.key === 'system_params' && item.value) systemParams = { ...systemParams, ...item.value };
+          });
+        }
+        if (Array.isArray(aRes.data) && aRes.data.length > 0) auditLogs = aRes.data.map(r => r.data);
+
+        // Refresh currentUser from latest systemUsers
+        if (currentUser) {
+          const freshUser = systemUsers.find(u => u.id === currentUser.id || u.email.toLowerCase() === currentUser.email.toLowerCase());
+          if (freshUser) currentUser = freshUser;
+        }
+        saveLocalStorage();
+        updateCloudStatus('connected', 'Cloud');
+        if (showNotify) showToast('✓ Đã đồng bộ dữ liệu mới nhất');
+        render();
+        return true;
+      } catch (err) {
+        console.error('Supabase pull error:', err);
+        updateCloudStatus('error', 'Lỗi Cloud');
+        if (showNotify) showToast('Lỗi tải Supabase: ' + (err.message || 'Kiểm tra mạng'));
+        return false;
+      }
+    }
+
+    async function manualSyncCloud() {
+      await pullAllFromSupabase(true);
+    }
+
+    function logSystemAction(moduleName, action, detail) {
+      const entry = {
+        id: `LOG-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        timestamp: new Date().toLocaleString('vi-VN'),
+        user: currentUser ? `${currentUser.name} (${currentUser.permission})` : 'Guest',
+        module: moduleName,
+        action,
+        detail
+      };
+      auditLogs.unshift(entry);
+      if (auditLogs.length > 200) auditLogs = auditLogs.slice(0, 200);
+      saveLocalStorage();
+      if (supabaseClient) {
+        supabaseClient.from('audit_logs').upsert({ id: entry.id, data: entry }).then(() => {}).catch(() => {});
+      }
+      return entry;
+    }
+
+    async function pushTournamentToSupabase(tour) {
+      saveLocalStorage();
+      if (!supabaseClient || !tour) return;
+      updateCloudStatus('syncing', 'Đang lưu...');
+      try {
+        const { error } = await supabaseClient
+          .from('tournaments')
+          .upsert({ id: tour.id, owner_id: tour.ownerId || '', name: tour.name, data: tour });
+        if (error) throw error;
+        updateCloudStatus('connected', 'Cloud');
+      } catch (err) {
+        console.error('Push tournament error:', err);
+        updateCloudStatus('error', 'Lỗi lưu');
+        showToast('Đã lưu cục bộ (chưa đẩy được Cloud)');
+      }
+    }
+
+    async function pushUserToSupabase(user) {
+      saveLocalStorage();
+      if (!supabaseClient || !user) return;
+      try {
+        await supabaseClient.from('system_users').upsert({ id: user.id, email: user.email, data: user });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. AUTH & RBAC + MULTI-TENANT
+    // =========================================================================
+    function getVisibleTournamentsForCurrentUser() {
+      if (!currentUser) return [];
+      const perm = String(currentUser.permission || 'member').toLowerCase();
+      if (perm === 'admin' || perm === 'manager') return tournaments;
+      const myEmail = String(currentUser.email || '').toLowerCase();
+      return tournaments.filter(t => t.ownerId === currentUser.id || (t.ownerEmail && t.ownerEmail.toLowerCase() === myEmail));
+    }
+
+    function canManageTournament(tour) {
+      if (!currentUser || !tour) return false;
+      const perm = String(currentUser.permission || 'member').toLowerCase();
+      if (perm === 'admin' || perm === 'manager') return true;
+      const myEmail = String(currentUser.email || '').toLowerCase();
+      return tour.ownerId === currentUser.id || (tour.ownerEmail && tour.ownerEmail.toLowerCase() === myEmail);
+    }
+
+    function handleEmailLogin(e) {
+      e.preventDefault();
+      const email = String(ui.loginEmail || '').trim().toLowerCase();
+      const pass = String(ui.loginPass || '');
+      if (!email || !pass) return showToast('Vui lòng nhập Email & Mật khẩu');
+
+      const user = systemUsers.find(u => String(u.email || '').toLowerCase() === email && String(u.password || '') === pass);
+      if (!user) return showToast('Email hoặc mật khẩu không đúng');
+      if (user.active === false) return showToast('Tài khoản này đang bị khóa');
+
+      currentUser = user;
+      saveLocalStorage();
+      logSystemAction('AUTH', 'Đăng nhập Mobile PWA', `${user.name} (${user.email}) đăng nhập từ giao diện iOS PWA`);
+      showToast('✓ Xin chào ' + user.name);
+      render();
+    }
+
+    async function handleGoogleLogin() {
+      if (!supabaseClient) return showToast('Chưa kết nối Supabase Cloud');
+      try {
+        const redirectTo = window.location.origin + window.location.pathname;
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo }
+        });
+        if (error) throw error;
+      } catch (err) {
+        console.error('Google OAuth error:', err);
+        showToast('Google OAuth chưa bật trên Supabase. Vui lòng dùng Email/Mật khẩu.');
+      }
+    }
+
+    function loginWithGoogleAccount(email, displayName, avatarUrl = '') {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!cleanEmail) return;
+      let user = systemUsers.find(u => String(u.email || '').toLowerCase() === cleanEmail);
+      let isNew = false;
+      if (!user) {
+        const maxNum = systemUsers.reduce((max, u) => {
+          const m = String(u.id || '').match(/\d+/);
+          return m ? Math.max(max, parseInt(m[0], 10)) : max;
+        }, 0);
+        user = {
+          id: `USR-${String(maxNum + 1).padStart(2, '0')}`,
+          name: displayName || cleanEmail.split('@')[0],
+          email: cleanEmail,
+          password: 'google_oauth_user',
+          permission: 'member',
+          active: true,
+          avatar: avatarUrl || ''
+        };
+        systemUsers.push(user);
+        isNew = true;
+      }
+      if (user.active === false) {
+        showToast('Tài khoản này đang bị khóa');
+        return;
+      }
+      currentUser = user;
+      saveLocalStorage();
+      if (isNew) {
+        pushUserToSupabase(user);
+        logSystemAction('AUTH', 'Đăng nhập Google OAuth (Tạo Member mới - Mobile)', `Tạo Member cho ${user.name} (${user.email})`);
+      } else {
+        logSystemAction('AUTH', 'Đăng nhập Google OAuth (Mobile)', `Xác thực Google (${user.email})`);
+      }
+      render();
+    }
+
+    async function handleLogout() {
+      if (currentUser) {
+        logSystemAction('AUTH', 'Đăng xuất Mobile PWA', `${currentUser.name} đã đăng xuất`);
+      }
+      currentUser = null;
+      saveLocalStorage();
+      if (supabaseClient?.auth) {
+        try { await supabaseClient.auth.signOut(); } catch (e) {}
+      }
+      closeSheet();
+      render();
+    }
+
+    // =========================================================================
+    // 5. TOURNAMENT STANDINGS & KNOCKOUT ENGINE (TƯƠNG THÍCH 100% index.html)
+    // =========================================================================
+    function findTeamNameInCat(cat, teamId) {
+      if (!teamId) return 'Chờ xác định';
+      const r = (cat?.roster || []).find(item => item.id === teamId);
+      if (r) return r.name;
+      for (const g of (cat?.groups || [])) {
+        const t = (g.teams || []).find(item => item.id === teamId);
+        if (t) return t.name;
+      }
+      return teamId;
+    }
+
+    function computeGroupStandings(cat, groupName) {
+      const groupObj = (cat.groups || []).find(g => g.name === groupName);
+      const map = new Map();
+      (groupObj?.teams || []).forEach(t => {
+        map.set(t.id, { id: t.id, name: t.name, played: 0, wins: 0, losses: 0, pf: 0, pa: 0, groupName });
+      });
+      // Fallback if teams are only in roster.groupName
+      if (map.size === 0) {
+        (cat.roster || []).filter(r => r.groupName === groupName).forEach(r => {
+          map.set(r.id, { id: r.id, name: r.name, played: 0, wins: 0, losses: 0, pf: 0, pa: 0, groupName });
+        });
+      }
+
+      (cat.groupMatches || []).filter(m => m.groupName === groupName).forEach(m => {
+        const s1 = parseInt(m.score1, 10);
+        const s2 = parseInt(m.score2, 10);
+        if (isNaN(s1) || isNaN(s2)) return;
+        if (!map.has(m.team1Id)) map.set(m.team1Id, { id: m.team1Id, name: findTeamNameInCat(cat, m.team1Id), played: 0, wins: 0, losses: 0, pf: 0, pa: 0, groupName });
+        if (!map.has(m.team2Id)) map.set(m.team2Id, { id: m.team2Id, name: findTeamNameInCat(cat, m.team2Id), played: 0, wins: 0, losses: 0, pf: 0, pa: 0, groupName });
+        const a = map.get(m.team1Id);
+        const b = map.get(m.team2Id);
+        a.played++; b.played++;
+        a.pf += s1; a.pa += s2;
+        b.pf += s2; b.pa += s1;
+        if (s1 > s2) { a.wins++; b.losses++; }
+        else if (s2 > s1) { b.wins++; a.losses++; }
+      });
+
+      return Array.from(map.values()).sort((a, b) => {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        const diffA = a.pf - a.pa;
+        const diffB = b.pf - b.pa;
+        if (diffB !== diffA) return diffB - diffA;
+        return b.pf - a.pf;
+      });
+    }
+
+    function propagateKnockoutWinners(cat) {
+      const rounds = cat?.knockoutMatches || [];
+      for (let r = 0; r < rounds.length - 1; r++) {
+        const curMatches = (rounds[r].matches || []).filter(m => !m.isThirdPlace);
+        const nextMatches = (rounds[r + 1].matches || []).filter(m => !m.isThirdPlace);
+        curMatches.forEach((m, idx) => {
+          const s1 = parseInt(m.score1, 10);
+          const s2 = parseInt(m.score2, 10);
+          let winId = '';
+          let winName = 'Chờ xác định';
+          if (!isNaN(s1) && !isNaN(s2) && s1 !== s2) {
+            winId = s1 > s2 ? m.team1Id : m.team2Id;
+            winName = s1 > s2 ? (m.team1Name || findTeamNameInCat(cat, m.team1Id)) : (m.team2Name || findTeamNameInCat(cat, m.team2Id));
+          }
+          m.winnerId = winId;
+          const target = nextMatches[Math.floor(idx / 2)];
+          if (target) {
+            if (idx % 2 === 0) { target.team1Id = winId; target.team1Name = winName; }
+            else { target.team2Id = winId; target.team2Name = winName; }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. THEME & NAVIGATION
+    // =========================================================================
+    function applySavedTheme() {
+      const saved = localStorage.getItem(STORAGE_KEYS.MOBILE_THEME);
+      const preferDark = saved ? saved === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('ios-dark', preferDark);
+      const btn = document.getElementById('themeBtn');
+      if (btn) btn.textContent = preferDark ? '☀️' : '🌙';
+    }
+
+    function toggleIosTheme() {
+      const isDark = document.documentElement.classList.toggle('ios-dark');
+      localStorage.setItem(STORAGE_KEYS.MOBILE_THEME, isDark ? 'dark' : 'light');
+      const btn = document.getElementById('themeBtn');
+      if (btn) btn.textContent = isDark ? '☀️' : '🌙';
+    }
+
+    function switchTab(tab) {
+      ui.activeTab = tab;
+      render();
+      const app = document.getElementById('appContainer');
+      if (app) app.scrollTop = 0;
+    }
+
+    function getActiveTourAndCat() {
+      const visible = getVisibleTournamentsForCurrentUser();
+      if (visible.length === 0) return { visible, tour: null, cat: null };
+      let tour = visible.find(t => t.id === ui.selectedTourId) || visible[0];
+      ui.selectedTourId = tour.id;
+      const cats = tour.categories || [];
+      let cat = cats.find(c => c.id === ui.selectedCatId) || cats[0] || null;
+      ui.selectedCatId = cat ? cat.id : '';
+      return { visible, tour, cat };
+    }
+
+    // =========================================================================
+    // 7. RENDERING
+    // =========================================================================
+    function render() {
+      const topBar = document.getElementById('iosTopBar');
+      const tabBar = document.getElementById('iosTabBar');
+      const app = document.getElementById('appContainer');
+
+      if (!currentUser) {
+        topBar.classList.add('hidden');
+        tabBar.classList.add('hidden');
+        app.innerHTML = renderLoginView();
+        return;
+      }
+
+      topBar.classList.remove('hidden');
+      tabBar.classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.style.color = btn.dataset.tab === ui.activeTab ? 'var(--ios-blue)' : 'var(--ios-text-2)';
+      });
+
+      if (ui.activeTab === 'tournaments') app.innerHTML = renderTournamentsTab();
+      else if (ui.activeTab === 'checkin') app.innerHTML = renderCheckinTab();
+      else if (ui.activeTab === 'players') app.innerHTML = renderPlayersTab();
+      else app.innerHTML = renderMoreTab();
+    }
+
+    function renderLoginView() {
+      return `
+        <div class="min-h-screen px-6 py-10 flex flex-col justify-between safe-top">
+          <div class="text-center space-y-3 pt-6">
+            <div class="w-24 h-24 mx-auto rounded-[26px] shadow-xl overflow-hidden bg-white">
+              <img src="/logo.png" alt="PickRating VN Logo" class="w-full h-full object-cover" />
+            </div>
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight">PickRating VN</h1>
+              <p class="text-xs mt-1" style="color: var(--ios-text-2);">Mobile PWA • Kết nối trực tiếp Supabase Cloud</p>
+            </div>
+          </div>
+
+          <form onsubmit="handleEmailLogin(event)" class="space-y-4 my-6">
+            <div class="rounded-2xl overflow-hidden shadow-sm" style="background: var(--ios-card);">
+              <div class="px-4 py-3.5 flex items-center gap-3 border-b" style="border-color: var(--ios-sep);">
+                <span class="text-xs font-semibold w-16 shrink-0" style="color: var(--ios-text-2);">Email</span>
+                <input type="email" required value="${escapeHTML(ui.loginEmail)}" oninput="ui.loginEmail=this.value" placeholder="email@pickleball.vn" class="bg-transparent w-full text-sm outline-none" />
+              </div>
+              <div class="px-4 py-3.5 flex items-center gap-3">
+                <span class="text-xs font-semibold w-16 shrink-0" style="color: var(--ios-text-2);">Mật khẩu</span>
+                <input type="password" required value="${escapeHTML(ui.loginPass)}" oninput="ui.loginPass=this.value" placeholder="••••••" class="bg-transparent w-full text-sm outline-none" />
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 rounded-2xl text-sm font-semibold text-white shadow-sm ios-press" style="background: var(--ios-blue);">
+              Đăng Nhập
+            </button>
+
+            <div class="flex items-center gap-3 px-2">
+              <div class="h-px flex-1" style="background: var(--ios-sep);"></div>
+              <span class="text-xs" style="color: var(--ios-text-2);">hoặc</span>
+              <div class="h-px flex-1" style="background: var(--ios-sep);"></div>
+            </div>
+
+            <button type="button" onclick="handleGoogleLogin()" class="w-full py-3.5 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm ios-press" style="background: var(--ios-card);">
+              <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/><path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.8-.4-2.8s.2-2 .4-2.8L1.6 6.4C.6 8.1 0 10 0 12s.6 3.9 1.6 5.6l3.7-2.8z"/><path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 20.4 7.4 23 12 23z"/></svg>
+              Đăng nhập nhanh với Google
+            </button>
+          </form>
+
+          <div class="text-center space-y-2 pb-4">
+            <a href="https://pickrating.cloud/" target="_blank" rel="noopener" class="inline-block text-xs font-semibold" style="color: var(--ios-blue);">Chuyển sang giao diện Desktop &rarr;</a>
+            <div class="text-xs" style="color: var(--ios-text-2);">${escapeHTML(systemParams.communityName)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // --- TAB 1: TOURNAMENTS ---
+    function renderTournamentsTab() {
+      const { visible, tour, cat } = getActiveTourAndCat();
+      if (!tour) {
+        return `
+          <div class="px-4 pt-6 text-center space-y-3">
+            <div class="text-4xl">🏆</div>
+            <div class="text-base font-bold">Chưa có giải đấu nào</div>
+            <p class="text-xs" style="color: var(--ios-text-2);">Hãy tạo giải đấu ở giao diện Desktop hoặc bấm Đồng bộ Cloud ở góc trên.</p>
+            <button onclick="manualSyncCloud()" class="px-4 py-2.5 rounded-full text-xs font-semibold text-white ios-press" style="background: var(--ios-blue);">Tải từ Cloud</button>
+          </div>
+        `;
+      }
+
+      const cats = tour.categories || [];
+      const canOps = canManageTournament(tour);
+      const allMatches = cat ? (cat.groupMatches || []) : [];
+      const matches = allMatches.filter(m => {
+        const hasScore = !isNaN(parseInt(m.score1, 10)) && !isNaN(parseInt(m.score2, 10));
+        if (ui.matchFilter === 'pending') return !hasScore;
+        if (ui.matchFilter === 'done') return hasScore;
+        return true;
+      });
+
+      return `
+        <div class="px-4 pt-3 space-y-3.5">
+          <!-- Tournament Picker Header -->
+          <div class="flex items-start justify-between gap-2">
+            <div onclick="openTournamentPickerSheet()" class="min-w-0 cursor-pointer ios-press">
+              <div class="text-xs font-semibold uppercase tracking-wider flex items-center gap-1" style="color: var(--ios-blue);">
+                Giải đấu (${visible.length}) ▾
+              </div>
+              <h1 class="text-xl font-bold tracking-tight truncate">${escapeHTML(tour.name)}</h1>
+              <div class="text-xs truncate" style="color: var(--ios-text-2);">${escapeHTML(tour.date || '')} • ${escapeHTML(tour.venue || 'Chưa rõ sân')}</div>
+            </div>
+            <button onclick="manualSyncCloud()" class="px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ios-press" style="background: rgba(52,199,89,0.14); color: var(--ios-green);">↻ Sync</button>
+          </div>
+
+          <!-- Category Pills -->
+          ${cats.length > 0 ? `
+            <div class="flex gap-2 overflow-x-auto ios-scroll pb-0.5">
+              ${cats.map(c => `
+                <button onclick="ui.selectedCatId='${escapeHTML(c.id)}'; render();" class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap ios-press"
+                  style="background: ${c.id === cat?.id ? 'var(--ios-blue)' : 'var(--ios-card)'}; color: ${c.id === cat?.id ? '#fff' : 'var(--ios-text)'};">
+                  ${escapeHTML(c.type)} ${escapeHTML(c.cap)}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- iOS Segmented Control -->
+          <div class="p-1 rounded-xl grid grid-cols-3 gap-1" style="background: var(--ios-pill);">
+            ${[
+              { id: 'matches', label: 'Trận đấu' },
+              { id: 'standings', label: 'Bảng XH' },
+              { id: 'ko', label: 'Nhánh KO' }
+            ].map(st => `
+              <button onclick="ui.tourSubTab='${st.id}'; render();" class="py-1.5 rounded-lg text-xs font-semibold transition-all"
+                style="background: ${ui.tourSubTab === st.id ? 'var(--ios-card)' : 'transparent'}; box-shadow: ${ui.tourSubTab === st.id ? '0 1px 3px rgba(0,0,0,0.12)' : 'none'};">
+                ${st.label}
+              </button>
+            `).join('')}
+          </div>
+
+          ${!cat ? `<div class="p-6 text-center rounded-2xl text-xs" style="background: var(--ios-card); color: var(--ios-text-2);">Giải này chưa có nội dung thi đấu.</div>` :
+            ui.tourSubTab === 'matches' ? `
+              <!-- Match Filter -->
+              <div class="flex gap-2">
+                ${[
+                  { id: 'all', label: `Tất cả (${allMatches.length})` },
+                  { id: 'pending', label: 'Chờ đấu' },
+                  { id: 'done', label: 'Đã xong' }
+                ].map(f => `
+                  <button onclick="ui.matchFilter='${f.id}'; render();" class="px-3 py-1 rounded-full text-xs font-semibold ios-press"
+                    style="background: ${ui.matchFilter === f.id ? 'var(--ios-card)' : 'transparent'}; color: ${ui.matchFilter === f.id ? 'var(--ios-blue)' : 'var(--ios-text-2)'};">
+                    ${f.label}
+                  </button>
+                `).join('')}
+              </div>
+
+              ${matches.length === 0 ? `
+                <div class="p-6 text-center rounded-2xl text-xs" style="background: var(--ios-card); color: var(--ios-text-2);">
+                  Chưa có trận đấu nào. Hãy bốc thăm chia bảng trên Desktop để sinh lịch.
+                </div>
+              ` : `
+                <div class="space-y-2.5">
+                  ${matches.map(m => {
+                    const t1 = findTeamNameInCat(cat, m.team1Id);
+                    const t2 = findTeamNameInCat(cat, m.team2Id);
+                    const s1 = parseInt(m.score1, 10);
+                    const s2 = parseInt(m.score2, 10);
+                    const done = !isNaN(s1) && !isNaN(s2);
+                    return `
+                      <div onclick="${canOps ? `openGroupScoreSheet('${escapeHTML(m.id)}')` : `showToast('Chỉ BTC mới được nhập tỷ số')`}" class="rounded-2xl p-3.5 space-y-2 cursor-pointer ios-press" style="background: var(--ios-card);">
+                        <div class="flex items-center justify-between text-xs" style="color: var(--ios-text-2);">
+                          <span class="font-semibold">${escapeHTML(m.groupName || 'Bảng')}${m.court ? ' • ' + escapeHTML(m.court) : ''}${m.time ? ' • ' + escapeHTML(m.time) : ''}</span>
+                          <span class="px-2 py-0.5 rounded-full text-xs font-semibold" style="background: ${done ? 'rgba(52,199,89,0.15)' : 'rgba(255,149,0,0.15)'}; color: ${done ? 'var(--ios-green)' : 'var(--ios-orange)'};">
+                            ${done ? '✓ Đã xong' : (canOps ? '● Nhập điểm' : 'Chờ đấu')}
+                          </span>
+                        </div>
+                        <div class="space-y-1.5">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-sm font-semibold truncate">${escapeHTML(t1)} ${done && s1 > s2 ? '🏆' : ''}</span>
+                            <span class="text-lg font-bold tabular-nums shrink-0">${done ? s1 : '—'}</span>
+                          </div>
+                          <div class="h-px" style="background: var(--ios-sep);"></div>
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-sm font-semibold truncate">${escapeHTML(t2)} ${done && s2 > s1 ? '🏆' : ''}</span>
+                            <span class="text-lg font-bold tabular-nums shrink-0">${done ? s2 : '—'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            ` : ui.tourSubTab === 'standings' ? renderStandingsSubTab(cat) : renderKnockoutSubTab(cat, canOps)
+          }
+        </div>
+      `;
+    }
+
+    function renderStandingsSubTab(cat) {
+      const groups = cat.groups || [];
+      if (groups.length === 0) {
+        return `<div class="p-6 text-center rounded-2xl text-xs" style="background: var(--ios-card); color: var(--ios-text-2);">Chưa chia bảng đấu.</div>`;
+      }
+      return `<div class="space-y-3">` + groups.map(g => {
+        const rows = computeGroupStandings(cat, g.name);
+        return `
+          <div class="rounded-2xl overflow-hidden" style="background: var(--ios-card);">
+            <div class="px-3.5 py-2.5 text-xs font-semibold border-b flex justify-between" style="border-color: var(--ios-sep); color: var(--ios-text-2);">
+              <span>${escapeHTML(g.name)}</span>
+              <span>T - B (Hiệu số)</span>
+            </div>
+            ${rows.length === 0 ? `<div class="p-3.5 text-xs" style="color: var(--ios-text-2);">Chưa có đội</div>` : rows.map((r, idx) => {
+              const diff = r.pf - r.pa;
+              return `
+                <div class="px-3.5 py-3 flex items-center justify-between border-b last:border-b-0" style="border-color: var(--ios-sep);">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                      style="background: ${idx < 2 ? 'rgba(52,199,89,0.16)' : 'var(--ios-pill)'}; color: ${idx < 2 ? 'var(--ios-green)' : 'var(--ios-text-2)'};">${idx + 1}</span>
+                    <span class="text-sm font-medium truncate">${escapeHTML(r.name)}</span>
+                  </div>
+                  <span class="text-xs font-semibold tabular-nums shrink-0 ml-2">${r.wins}T - ${r.losses}B (${diff >= 0 ? '+' + diff : diff})</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function renderKnockoutSubTab(cat, canOps) {
+      const rounds = cat.knockoutMatches || [];
+      if (rounds.length === 0) {
+        return `<div class="p-6 text-center rounded-2xl text-xs" style="background: var(--ios-card); color: var(--ios-text-2);">Chưa có sơ đồ Knock-out.</div>`;
+      }
+      return `<div class="space-y-4">` + rounds.map((round, rIdx) => `
+        <div class="space-y-2">
+          <div class="text-xs font-semibold uppercase tracking-wider px-1" style="color: var(--ios-blue);">${escapeHTML(round.name || `Vòng ${rIdx + 1}`)}</div>
+          ${(round.matches || []).map((m, mIdx) => {
+            const t1 = m.team1Name || findTeamNameInCat(cat, m.team1Id);
+            const t2 = m.team2Name || findTeamNameInCat(cat, m.team2Id);
+            const s1 = parseInt(m.score1, 10);
+            const s2 = parseInt(m.score2, 10);
+            const done = !isNaN(s1) && !isNaN(s2);
+            return `
+              <div onclick="${canOps ? `openKoScoreSheet(${rIdx}, ${mIdx})` : `showToast('Chỉ BTC mới được nhập tỷ số')`}" class="rounded-2xl p-3.5 space-y-2 cursor-pointer ios-press" style="background: var(--ios-card);">
+                <div class="flex items-center justify-between text-xs" style="color: var(--ios-text-2);">
+                  <span>${escapeHTML(m.code || (m.isThirdPlace ? 'Tranh Hạng 3' : `Trận ${mIdx + 1}`))}</span>
+                  <span style="color: ${done ? 'var(--ios-green)' : 'var(--ios-orange)'}; font-weight: 600;">${done ? '✓ Xong' : (canOps ? 'Nhập điểm' : 'Chờ')}</span>
+                </div>
+                <div class="flex justify-between text-sm font-semibold">
+                  <span class="truncate">${escapeHTML(t1)}</span>
+                  <span class="tabular-nums ml-2">${done ? s1 : '—'}</span>
+                </div>
+                <div class="h-px" style="background: var(--ios-sep);"></div>
+                <div class="flex justify-between text-sm font-semibold">
+                  <span class="truncate">${escapeHTML(t2)}</span>
+                  <span class="tabular-nums ml-2">${done ? s2 : '—'}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `).join('') + `</div>`;
+    }
+
+    // --- TAB 2: CHECK-IN & LỆ PHÍ ---
+    function renderCheckinTab() {
+      const { tour, cat } = getActiveTourAndCat();
+      if (!tour || !cat) {
+        return `<div class="p-6 text-center text-xs" style="color: var(--ios-text-2);">Chưa có giải đấu hoặc nội dung để Check-in.</div>`;
+      }
+      const canOps = canManageTournament(tour);
+      const roster = cat.roster || [];
+      const q = removeVietnameseTones(ui.checkinSearch);
+      const filtered = roster.filter(r => {
+        const matchQ = !q || removeVietnameseTones(r.name).includes(q) || removeVietnameseTones(r.groupName).includes(q);
+        const matchF = ui.checkinFilter === 'all' || (ui.checkinFilter === 'paid' ? !!r.paid : !r.paid);
+        return matchQ && matchF;
+      });
+      const paidCount = roster.filter(r => !!r.paid).length;
+
+      return `
+        <div class="px-4 pt-3 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div class="min-w-0">
+              <h1 class="text-2xl font-bold tracking-tight">Check-in & Lệ Phí</h1>
+              <div class="text-xs truncate" style="color: var(--ios-text-2);">${escapeHTML(cat.type)} ${escapeHTML(cat.cap)} • ${paidCount}/${roster.length} đã duyệt</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-semibold shrink-0" style="background: rgba(0,122,255,0.14); color: var(--ios-blue);">${canOps ? 'BTC Desk' : 'Chỉ xem'}</span>
+          </div>
+
+          <!-- Search -->
+          <div class="flex items-center gap-2 px-3 py-2 rounded-xl" style="background: var(--ios-pill);">
+            <svg class="w-4 h-4 shrink-0" style="color: var(--ios-text-2);" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input type="text" value="${escapeHTML(ui.checkinSearch)}" oninput="ui.checkinSearch=this.value; render();" placeholder="Tìm tên cặp VĐV, bảng..." class="bg-transparent w-full text-sm outline-none" />
+          </div>
+
+          <!-- Filters -->
+          <div class="flex gap-2">
+            ${[
+              { id: 'all', label: `Tất cả (${roster.length})` },
+              { id: 'pending', label: 'Chờ duyệt' },
+              { id: 'paid', label: 'Đã duyệt' }
+            ].map(f => `
+              <button onclick="ui.checkinFilter='${f.id}'; render();" class="px-3 py-1.5 rounded-full text-xs font-semibold ios-press"
+                style="background: ${ui.checkinFilter === f.id ? 'var(--ios-blue)' : 'var(--ios-card)'}; color: ${ui.checkinFilter === f.id ? '#fff' : 'var(--ios-text)'};">
+                ${f.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- List -->
+          <div class="rounded-2xl overflow-hidden" style="background: var(--ios-card);">
+            ${filtered.length === 0 ? `<div class="p-6 text-center text-xs" style="color: var(--ios-text-2);">Không tìm thấy cặp VĐV phù hợp.</div>` :
+              filtered.map(r => `
+                <div class="p-3.5 flex items-center justify-between gap-2 border-b last:border-b-0" style="border-color: var(--ios-sep);">
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${escapeHTML(r.name)}</div>
+                    <div class="text-xs mt-0.5 truncate" style="color: var(--ios-text-2);">
+                      ${escapeHTML(r.groupName || 'Chờ bốc thăm')} • Trình ${Number(r.totalRating || 0).toFixed(2)} ${r.paid && r.verifiedBy ? '• ' + escapeHTML(r.verifiedBy) : ''}
+                    </div>
+                  </div>
+                  <button onclick="${canOps ? `toggleTeamPaid('${escapeHTML(r.id)}')` : `showToast('Chỉ BTC mới được xác minh lệ phí')`}" class="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 ios-press"
+                    style="background: ${r.paid ? 'rgba(52,199,89,0.16)' : 'rgba(255,149,0,0.16)'}; color: ${r.paid ? 'var(--ios-green)' : 'var(--ios-orange)'};">
+                    ${r.paid ? '✓ Đã duyệt' : 'Duyệt ngay'}
+                  </button>
+                </div>
+              `).join('')
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    async function toggleTeamPaid(entryId) {
+      const { tour, cat } = getActiveTourAndCat();
+      if (!tour || !cat || !canManageTournament(tour)) return;
+      const entry = (cat.roster || []).find(r => r.id === entryId);
+      if (!entry) return;
+      entry.paid = !entry.paid;
+      entry.verifiedBy = entry.paid ? `${currentUser.name} (${new Date().toLocaleDateString('vi-VN')})` : '';
+      render();
+      logSystemAction('TOURNAMENT', entry.paid ? 'Xác minh lệ phí (Mobile)' : 'Hủy xác minh lệ phí (Mobile)', `Giải "${tour.name}": ${entry.name}`);
+      await pushTournamentToSupabase(tour);
+      showToast(entry.paid ? '✓ Đã xác minh lệ phí & đồng bộ Cloud' : 'Đã hoàn tác trạng thái lệ phí');
+    }
+
+    // --- TAB 3: PLAYERS & PAIR CHECK ---
+    function renderPlayersTab() {
+      const q = removeVietnameseTones(ui.playerSearch);
+      const list = players.filter(p => !q || removeVietnameseTones(p.name).includes(q) || removeVietnameseTones(p.nickname).includes(q) || removeVietnameseTones(p.id).includes(q));
+      const mult = Number(systemParams.vnMultiplier || 200);
+
+      return `
+        <div class="px-4 pt-3 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold tracking-tight">VĐV & Trình</h1>
+            <button onclick="openPairCheckSheet()" class="px-3 py-1.5 rounded-full text-xs font-semibold text-white ios-press" style="background: var(--ios-blue);">
+              🤝 Ghép Cặp
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl" style="background: var(--ios-pill);">
+              <svg class="w-4 h-4 shrink-0" style="color: var(--ios-text-2);" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+              <input type="text" value="${escapeHTML(ui.playerSearch)}" oninput="ui.playerSearch=this.value; render();" placeholder="Tên, biệt danh, mã PKB..." class="bg-transparent w-full text-sm outline-none" />
+            </div>
+            <button onclick="ui.ratingScale = ui.ratingScale === 'DUPR' ? 'VN' : 'DUPR'; render();" class="px-3 py-2 rounded-xl text-xs font-bold shrink-0 ios-press" style="background: var(--ios-card);">
+              ${ui.ratingScale}
+            </button>
+          </div>
+
+          <div class="rounded-2xl overflow-hidden" style="background: var(--ios-card);">
+            ${list.length === 0 ? `<div class="p-6 text-center text-xs" style="color: var(--ios-text-2);">Chưa có dữ liệu VĐV.</div>` :
+              list.slice(0, 80).map(p => {
+                const r = Number(p.rating || 0);
+                const score = ui.ratingScale === 'DUPR' ? r.toFixed(2) : Math.round(r * mult);
+                return `
+                  <div onclick="openPlayerSheet('${escapeHTML(p.id)}')" class="p-3.5 flex items-center justify-between gap-2 border-b last:border-b-0 cursor-pointer ios-press" style="border-color: var(--ios-sep);">
+                    <div class="flex items-center gap-3 min-w-0">
+                      ${renderPlayerAvatar(p, 'w-10 h-10', 'text-sm')}
+                      <div class="min-w-0">
+                        <div class="text-sm font-semibold truncate">${escapeHTML(p.name)}</div>
+                        <div class="text-xs truncate" style="color: var(--ios-text-2);">${escapeHTML(p.nickname || p.id)} • ${escapeHTML(p.club || 'Tự do')}</div>
+                      </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-base font-bold tabular-nums" style="color: var(--ios-blue);">${score}</div>
+                      <div class="text-xs" style="color: ${p.status === 'VERIFIED' ? 'var(--ios-green)' : 'var(--ios-orange)'};">${p.status === 'VERIFIED' ? '✓ Đã duyệt' : escapeHTML(p.status || 'PENDING')}</div>
+                    </div>
+                  </div>
+                `;
+              }).join('')
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    // --- TAB 4: COURTS & PROFILE ---
+    function renderMoreTab() {
+      const origin = ui.userCoords || CU_CHI_CENTER;
+      const sortedCourts = [...courts].map(c => {
+        const hasGeo = typeof c.lat === 'number' && typeof c.lng === 'number';
+        const dist = hasGeo ? calculateDistanceKm(origin.lat, origin.lng, c.lat, c.lng) : null;
+        return { ...c, dist };
+      }).sort((a, b) => (a.dist ?? 999) - (b.dist ?? 999));
+      const userAvatar = normalizeDriveImageUrl(currentUser.avatar || '');
+
+      return `
+        <div class="px-4 pt-3 space-y-4">
+          <h1 class="text-2xl font-bold tracking-tight">Sân Đấu & Tài Khoản</h1>
+
+          <!-- User Profile -->
+          <div class="rounded-2xl p-4 flex items-center justify-between" style="background: var(--ios-card);">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-12 h-12 rounded-full overflow-hidden flex items-center justify-center text-white font-bold text-base shrink-0" style="background: linear-gradient(135deg, #007AFF, #34C759);">
+                ${userAvatar ? `<img src="${escapeHTML(userAvatar)}" referrerpolicy="no-referrer" class="w-full h-full object-cover" />` : escapeHTML((currentUser.name || 'U')[0].toUpperCase())}
+              </div>
+              <div class="min-w-0">
+                <div class="text-sm font-bold truncate">${escapeHTML(currentUser.name)}</div>
+                <div class="text-xs truncate" style="color: var(--ios-text-2);">${escapeHTML(currentUser.email)} • ${escapeHTML(String(currentUser.permission || 'member').toUpperCase())}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Courts List -->
+          <div>
+            <div class="flex items-center justify-between px-1 mb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--ios-text-2);">
+                ${ui.userCoords ? 'Gần vị trí GPS của bạn' : 'Quanh Cầu vượt Củ Chi'}
+              </span>
+              <button onclick="useCurrentGps()" class="text-xs font-semibold" style="color: var(--ios-blue);">📍 Dùng GPS</button>
+            </div>
+            <div class="rounded-2xl overflow-hidden" style="background: var(--ios-card);">
+              ${sortedCourts.length === 0 ? `<div class="p-4 text-xs text-center" style="color: var(--ios-text-2);">Chưa có dữ liệu sân.</div>` :
+                sortedCourts.slice(0, 15).map(c => {
+                  const mapUrl = (c.lat && c.lng)
+                    ? `https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}`
+                    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.name || '')}`;
+                  return `
+                    <div class="p-3.5 space-y-2 border-b last:border-b-0" style="border-color: var(--ios-sep);">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="text-sm font-semibold truncate">${escapeHTML(c.name)}</div>
+                          <div class="text-xs mt-0.5" style="color: var(--ios-text-2);">
+                            ${c.dist !== null ? c.dist.toFixed(1) + ' km • ' : ''}${escapeHTML(c.courtsCount || '?')} sân ${c.roof ? '• ' + escapeHTML(c.roof) : ''}
+                          </div>
+                          ${c.price ? `<div class="text-xs" style="color: var(--ios-text-2);">${escapeHTML(c.price)}</div>` : ''}
+                        </div>
+                        <div class="flex gap-1.5 shrink-0">
+                          <a href="${mapUrl}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold ios-press" style="background: rgba(0,122,255,0.12); color: var(--ios-blue);">Maps</a>
+                          ${c.phone ? `<a href="tel:${escapeHTML(String(c.phone).replace(/\s+/g, ''))}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold ios-press" style="background: rgba(52,199,89,0.14); color: var(--ios-green);">Gọi</a>` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')
+              }
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <a href="https://pickrating.cloud/" target="_blank" rel="noopener" class="block w-full py-3 rounded-2xl text-sm font-semibold text-center ios-press" style="background: var(--ios-card); color: var(--ios-blue);">
+              Mở Giao Diện Desktop Đầy Đủ
+            </a>
+            <button onclick="handleLogout()" class="w-full py-3 rounded-2xl text-sm font-semibold ios-press" style="background: var(--ios-card); color: var(--ios-red);">
+              Đăng Xuất Tài Khoản
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function useCurrentGps() {
+      if (!navigator.geolocation) return showToast('Trình duyệt không hỗ trợ GPS');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          ui.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          render();
+          showToast('✓ Đã sắp xếp theo GPS hiện tại');
+        },
+        () => showToast('Không lấy được quyền truy cập GPS')
+      );
+    }
+
+    // =========================================================================
+    // 8. BOTTOM SHEETS (TOURNAMENT PICKER, SCORE ENTRY, PAIR CHECK, PLAYER)
+    // =========================================================================
+    function openSheet(html) {
+      document.getElementById('sheetBackdrop').classList.remove('hidden');
+      const sheet = document.getElementById('iosSheet');
+      sheet.innerHTML = html;
+      sheet.classList.remove('hidden');
+    }
+
+    function closeSheet() {
+      document.getElementById('sheetBackdrop').classList.add('hidden');
+      document.getElementById('iosSheet').classList.add('hidden');
+    }
+
+    function openTournamentPickerSheet() {
+      const visible = getVisibleTournamentsForCurrentUser();
+      openSheet(`
+        <div class="w-10 h-1 rounded-full mx-auto mb-4 opacity-25" style="background: var(--ios-text);"></div>
+        <div class="text-base font-bold text-center mb-3">Chọn Giải Đấu</div>
+        <div class="rounded-2xl overflow-hidden" style="background: var(--ios-card-2);">
+          ${visible.map(t => `
+            <button onclick="ui.selectedTourId='${escapeHTML(t.id)}'; ui.selectedCatId=''; closeSheet(); render();" class="w-full p-3.5 text-left flex items-center justify-between border-b last:border-b-0 ios-press" style="border-color: var(--ios-sep);">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold truncate">${escapeHTML(t.name)}</div>
+                <div class="text-xs" style="color: var(--ios-text-2);">${escapeHTML(t.date || '')} • ${escapeHTML(t.venue || '')}</div>
+              </div>
+              ${t.id === ui.selectedTourId ? `<span style="color: var(--ios-blue);" class="font-bold ml-2">✓</span>` : ''}
+            </button>
+          `).join('')}
+        </div>
+        <button onclick="closeSheet()" class="w-full mt-4 py-3 rounded-2xl text-sm font-semibold ios-press" style="background: var(--ios-pill);">Đóng</button>
+      `);
+    }
+
+    let scoreDraft = null;
+    function openGroupScoreSheet(matchId) {
+      const { cat } = getActiveTourAndCat();
+      const m = (cat?.groupMatches || []).find(item => item.id === matchId);
+      if (!m) return;
+      scoreDraft = {
+        type: 'group',
+        matchId,
+        t1: findTeamNameInCat(cat, m.team1Id),
+        t2: findTeamNameInCat(cat, m.team2Id),
+        title: `${m.groupName || 'Vòng bảng'}${m.court ? ' • ' + m.court : ''}`,
+        s1: parseInt(m.score1, 10) || 0,
+        s2: parseInt(m.score2, 10) || 0
+      };
+      renderScoreSheetBody();
+    }
+
+    function openKoScoreSheet(roundIdx, matchIdx) {
+      const { cat } = getActiveTourAndCat();
+      const round = cat?.knockoutMatches?.[roundIdx];
+      const m = round?.matches?.[matchIdx];
+      if (!m) return;
+      scoreDraft = {
+        type: 'ko',
+        roundIdx,
+        matchIdx,
+        t1: m.team1Name || findTeamNameInCat(cat, m.team1Id),
+        t2: m.team2Name || findTeamNameInCat(cat, m.team2Id),
+        title: `${round.name || 'Knock-out'}${m.code ? ' • ' + m.code : ''}`,
+        s1: parseInt(m.score1, 10) || 0,
+        s2: parseInt(m.score2, 10) || 0
+      };
+      renderScoreSheetBody();
+    }
+
+    function renderScoreSheetBody() {
+      if (!scoreDraft) return;
+      openSheet(`
+        <div class="w-10 h-1 rounded-full mx-auto mb-4 opacity-25" style="background: var(--ios-text);"></div>
+        <div class="text-center mb-4">
+          <div class="text-xs font-semibold uppercase" style="color: var(--ios-blue);">${escapeHTML(scoreDraft.title)}</div>
+          <div class="text-base font-bold mt-0.5">Nhập Tỷ Số Trận Đấu</div>
+        </div>
+        <div class="space-y-3">
+          ${[
+            { key: 's1', name: scoreDraft.t1, val: scoreDraft.s1 },
+            { key: 's2', name: scoreDraft.t2, val: scoreDraft.s2 }
+          ].map(team => `
+            <div class="p-3.5 rounded-2xl flex items-center justify-between gap-2" style="background: var(--ios-card-2);">
+              <span class="text-sm font-semibold truncate">${escapeHTML(team.name)}</span>
+              <div class="flex items-center gap-3 shrink-0">
+                <button onclick="adjScore('${team.key}', -1)" class="w-10 h-10 rounded-full font-bold text-lg ios-press" style="background: var(--ios-pill);">−</button>
+                <span class="w-8 text-center text-xl font-bold tabular-nums">${team.val}</span>
+                <button onclick="adjScore('${team.key}', 1)" class="w-10 h-10 rounded-full font-bold text-lg text-white ios-press" style="background: var(--ios-blue);">+</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 mt-5">
+          <button onclick="closeSheet()" class="py-3 rounded-2xl text-sm font-semibold ios-press" style="background: var(--ios-pill);">Hủy</button>
+          <button onclick="saveScoreDraft()" class="py-3 rounded-2xl text-sm font-semibold text-white ios-press" style="background: var(--ios-green);">Lưu & Đồng Bộ</button>
+        </div>
+      `);
+    }
+
+    function adjScore(key, delta) {
+      if (!scoreDraft) return;
+      scoreDraft[key] = Math.max(0, scoreDraft[key] + delta);
+      renderScoreSheetBody();
+    }
+
+    async function saveScoreDraft() {
+      if (!scoreDraft) return;
+      const { tour, cat } = getActiveTourAndCat();
+      if (!tour || !cat) return;
+
+      if (scoreDraft.type === 'group') {
+        const m = (cat.groupMatches || []).find(item => item.id === scoreDraft.matchId);
+        if (m) {
+          m.score1 = String(scoreDraft.s1);
+          m.score2 = String(scoreDraft.s2);
+        }
+      } else {
+        const m = cat.knockoutMatches?.[scoreDraft.roundIdx]?.matches?.[scoreDraft.matchIdx];
+        if (m) {
+          m.score1 = String(scoreDraft.s1);
+          m.score2 = String(scoreDraft.s2);
+          propagateKnockoutWinners(cat);
+        }
+      }
+
+      closeSheet();
+      render();
+      logSystemAction('TOURNAMENT', 'Cập nhật tỷ số (Mobile)', `Giải "${tour.name}": ${scoreDraft.t1} [${scoreDraft.s1}-${scoreDraft.s2}] ${scoreDraft.t2}`);
+      await pushTournamentToSupabase(tour);
+      showToast('✓ Đã lưu tỷ số & đồng bộ Cloud');
+    }
+
+    function openPairCheckSheet() {
+      if (players.length < 2) return showToast('Cần ít nhất 2 VĐV để kiểm tra ghép cặp');
+      if (!ui.pairP1) ui.pairP1 = players[0].id;
+      if (!ui.pairP2) ui.pairP2 = players[1].id;
+      const p1 = players.find(p => p.id === ui.pairP1) || players[0];
+      const p2 = players.find(p => p.id === ui.pairP2) || players[1];
+      const sum = Number(p1.rating || 0) + Number(p2.rating || 0);
+      const valid = sum <= ui.pairCap && p1.id !== p2.id;
+
+      openSheet(`
+        <div class="w-10 h-1 rounded-full mx-auto mb-4 opacity-25" style="background: var(--ios-text);"></div>
+        <div class="text-base font-bold text-center mb-3">Kiểm Tra Ghép Cặp Nhanh</div>
+        <div class="space-y-3 text-sm">
+          <div>
+            <label class="text-xs font-semibold block mb-1" style="color: var(--ios-text-2);">VĐV 1</label>
+            <select onchange="ui.pairP1=this.value; openPairCheckSheet();" class="w-full p-2.5 rounded-xl text-sm outline-none" style="background: var(--ios-card-2); color: var(--ios-text);">
+              ${players.map(p => `<option value="${escapeHTML(p.id)}" ${p.id === p1.id ? 'selected' : ''}>${escapeHTML(p.name)} (${Number(p.rating || 0).toFixed(2)})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold block mb-1" style="color: var(--ios-text-2);">VĐV 2</label>
+            <select onchange="ui.pairP2=this.value; openPairCheckSheet();" class="w-full p-2.5 rounded-xl text-sm outline-none" style="background: var(--ios-card-2); color: var(--ios-text);">
+              ${players.map(p => `<option value="${escapeHTML(p.id)}" ${p.id === p2.id ? 'selected' : ''}>${escapeHTML(p.name)} (${Number(p.rating || 0).toFixed(2)})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold block mb-1" style="color: var(--ios-text-2);">Trần nội dung</label>
+            <div class="flex gap-1.5">
+              ${[5.5, 6.0, 6.5, 7.0, 7.5].map(cap => `
+                <button onclick="ui.pairCap=${cap}; openPairCheckSheet();" class="flex-1 py-1.5 rounded-xl text-xs font-bold"
+                  style="background: ${ui.pairCap === cap ? 'var(--ios-blue)' : 'var(--ios-card-2)'}; color: ${ui.pairCap === cap ? '#fff' : 'var(--ios-text)'};">
+                  ${cap.toFixed(1)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="p-3.5 rounded-2xl text-center" style="background: ${valid ? 'rgba(52,199,89,0.14)' : 'rgba(255,59,48,0.14)'}; color: ${valid ? 'var(--ios-green)' : 'var(--ios-red)'};">
+            <div class="text-lg font-bold tabular-nums">${sum.toFixed(2)} / ${ui.pairCap.toFixed(1)}</div>
+            <div class="text-xs font-semibold mt-0.5">${p1.id === p2.id ? 'Vui lòng chọn 2 VĐV khác nhau' : (valid ? '✓ Hợp lệ để đăng ký thi đấu' : '✕ Vượt trần nội dung')}</div>
+          </div>
+        </div>
+        <button onclick="closeSheet()" class="w-full mt-4 py-3 rounded-2xl text-sm font-semibold ios-press" style="background: var(--ios-pill);">Đóng</button>
+      `);
+    }
+
+    function openPlayerSheet(playerId) {
+      const p = players.find(x => x.id === playerId);
+      if (!p) return;
+      const mult = Number(systemParams.vnMultiplier || 200);
+      const r = Number(p.rating || 0);
+      const duprUrl = `https://dashboard.dupr.com/dashboard/browse/players?search=${encodeURIComponent(p.duprId || p.name || '')}`;
+      openSheet(`
+        <div class="w-10 h-1 rounded-full mx-auto mb-4 opacity-25" style="background: var(--ios-text);"></div>
+        <div class="flex items-center justify-between mb-3 gap-2">
+          <div class="flex items-center gap-3 min-w-0">
+            ${renderPlayerAvatar(p, 'w-14 h-14', 'text-lg')}
+            <div class="min-w-0">
+              <div class="text-xs font-semibold" style="color: var(--ios-blue);">${escapeHTML(p.id)} • ${escapeHTML(p.club || 'Tự do')}</div>
+              <div class="text-lg font-bold truncate">${escapeHTML(p.name)}</div>
+              <div class="text-xs" style="color: var(--ios-text-2);">Biệt danh: ${escapeHTML(p.nickname || '—')}</div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-2xl font-bold" style="color: var(--ios-blue);">${r.toFixed(2)}</div>
+            <div class="text-xs" style="color: var(--ios-text-2);">VN: ${Math.round(r * mult)}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-center mb-4">
+          <div class="p-3 rounded-2xl" style="background: var(--ios-card-2);">
+            <div class="text-xs" style="color: var(--ios-text-2);">Thắng / Thua</div>
+            <div class="text-base font-bold mt-0.5">${Number(p.wins || 0)}W - ${Number(p.losses || 0)}L</div>
+          </div>
+          <a href="${duprUrl}" target="_blank" rel="noopener" class="p-3 rounded-2xl block ios-press" style="background: var(--ios-card-2);">
+            <div class="text-xs" style="color: var(--ios-text-2);">Kết nối DUPR</div>
+            <div class="text-sm font-bold mt-1" style="color: var(--ios-blue);">${p.duprId ? 'DUPR #' + escapeHTML(p.duprId) + ' ↗' : 'Tìm DUPR ↗'}</div>
+          </a>
+        </div>
+        <button onclick="closeSheet()" class="w-full py-3 rounded-2xl text-sm font-semibold ios-press" style="background: var(--ios-pill);">Đóng</button>
+      `);
+    }
+
+    // =========================================================================
+    // 9. BOOTSTRAP & SERVICE WORKER
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      applySavedTheme();
+      loadLocalStorage();
+      render();
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+
+      if (initSupabase()) {
+        await pullAllFromSupabase(false);
+        // Handle Google OAuth redirect callback if present
+        try {
+          const { data } = await supabaseClient.auth.getSession();
+          const authUser = data?.session?.user;
+          if (authUser?.email && (!currentUser || currentUser.email.toLowerCase() !== authUser.email.toLowerCase())) {
+            loginWithGoogleAccount(authUser.email, authUser.user_metadata?.full_name || authUser.email.split('@')[0], authUser.user_metadata?.avatar_url || '');
+          }
+        } catch (e) {}
+      }
+    });
+  </script>
+</body>
+</html>

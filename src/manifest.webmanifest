@@ -1,0 +1,25 @@
+{
+  "name": "PickRating VN — Mobile PWA",
+  "short_name": "PickRating",
+  "description": "Giao diện Mobile PWA chuẩn iOS kết nối trực tiếp dữ liệu giải đấu PickRating VN.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F2F7",
+  "theme_color": "#007AFF",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
